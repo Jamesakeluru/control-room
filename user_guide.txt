@@ -1,0 +1,46 @@
+ICRMS User Guide (minimal)
+
+Overview:
+This guide explains the main buttons and actions in the Integrated Control Room Management System.
+
+Navigation Links (top nav):
+- Dashboard: Shows a list of all incidents. Columns: ID, Title, Location, Priority, Status, Actions.
+- Reports: Open reporting page to filter incidents by date range and view counts by priority/status.
+- Log New Incident: Opens the form to create a new incident (requires login).
+- Login / Logout: Authenticate as an admin user. When logged in, the nav shows "Logout (username)".
+
+Dashboard Actions (per-incident):
+- View: Opens the incident detail page where you can see full information and communications.
+- Delete: Permanently removes the incident (requires login). A confirmation prompt appears.
+
+Create Incident Form (Log New Incident):
+Fields:
+- Title: Short title for the incident.
+- Location: Where the incident occurred.
+- Incident Type: Dropdown selection (Theft, Disturbance, Alarm, Medical, Other).
+- Priority: Dropdown (Low, Medium, High, Critical).
+- Reporter Name / Reporter Contact: Who reported the incident.
+- Description: Free-text details.
+Submit: Saves the incident and returns to the dashboard.
+
+Incident Detail Page:
+- Update Status: Dropdown to change status (Reported, Dispatched, In Progress, Resolved, Closed). Requires login.
+- Communications list: Shows communication logs related to the incident.
+- Add Communication Log: Form (Channel, Logged By, Summary) to add a communication entry (requires login).
+
+Reports Page:
+- Use the date-range filter to query incidents created between two dates.
+- Results table lists matching incidents; summary shows counts by priority and status.
+
+Authentication / Admin user:
+- The system seeds a default admin user on first run:
+  Username: james
+  Password: james@123
+- Passwords are stored hashed in the database; the login form validates credentials by comparing the provided password with the stored hash.
+- Write actions (create incident, update status, delete incident, add communication) require that you are logged in.
+
+Security notes:
+- Passwords are hashed server-side using standard library utilities; do not share passwords in plain text.
+- For production, please enable TLS and use stronger secrets and environment-based configuration.
+
+If you need a more detailed walkthrough or screenshots, ask and I will add them.

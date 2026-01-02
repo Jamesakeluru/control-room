@@ -1,0 +1,15 @@
+body { font-family: Arial, sans-serif; margin: 20px; }
+header h1 { margin: 0; }
+nav { margin-top: 6px; }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+table, th, td { border: 1px solid #ccc; }
+th, td { padding: 8px; text-align: left; }
+.btn { display: inline-block; padding: 6px 10px; background: #2d89ef; color: white; text-decoration: none; border-radius: 3px; }
+.flashes { list-style: none; padding: 0; }
+.flashes li { background: #fffae6; padding: 8px; margin-bottom: 8px; border: 1px solid #f0e6b8; }
+
+/* Priority styles */
+.priority-low { color: #2b8a3e; }
+.priority-medium { color: #e67e22; }
+.priority-high { color: #d35400; font-weight: bold; }
+.priority-critical { color: #c0392b; font-weight: bold; }

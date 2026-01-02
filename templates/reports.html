@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Reports</h2>
+<form method="post">
+  <label>Start Date: <input type="date" name="start_date" value="{{ start_date }}"></label>
+  <label>End Date: <input type="date" name="end_date" value="{{ end_date }}"></label>
+  <button type="submit">Filter</button>
+</form>
+
+{% if results %}
+  <h3>Results ({{ results|length }})</h3>
+  <table>
+    <thead><tr><th>ID</th><th>Title</th><th>Priority</th><th>Status</th><th>Created</th></tr></thead>
+    <tbody>
+      {% for r in results %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td>{{ r.title }}</td>
+        <td><span class="priority-{{ r.priority|lower }}">{{ r.priority }}</span></td>
+        <td>{{ r.status }}</td>
+        <td>{{ r.created_at }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <h4>Counts by Priority</h4>
+  <ul>
+    {% for p, c in counts.priority.items() %}
+      <li>{{ p }}: {{ c }}</li>
+    {% else %}
+      <li>No results</li>
+    {% endfor %}
+  </ul>
+  <h4>Counts by Status</h4>
+  <ul>
+    {% for s, c in counts.status.items() %}
+      <li>{{ s }}: {{ c }}</li>
+    {% else %}
+      <li>No results</li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+{% endblock %}

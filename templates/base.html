@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>ICRMS</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Integrated Control Room Management System</h1>
+    <nav>
+      <a href="/">Dashboard</a> | <a href="/reports">Reports</a>
+      {% if session.get('user') %}
+        | <a href="/create">Log New Incident</a> | <a href="/logout">Logout ({{ session.get('user') }})</a>
+      {% else %}
+        | <a href="/login">Login</a>
+      {% endif %}
+    </nav>
+    <hr>
+  </header>
+  <main>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <ul class="flashes">
+          {% for m in messages %}
+            <li>{{ m }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
