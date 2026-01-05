@@ -1,201 +1,176 @@
-"""
-ICRMS - Integrated Control Room Management System
-
-Run instructions:
-- Ensure MySQL is running and you have created the database using `database_schema.sql`.
-  Example (MySQL client):
-    mysql -u root -p < database_schema.sql
-- Install dependencies:
-    pip install -r requirements.txt
-- Run the app:
-    python app.py
-  or
-    set FLASK_APP=app.py
-    flask run
-
-The app will be available at http://127.0.0.1:5000
-"""
-
-from flask import Flask, render_template, request, redirect, url_for, flash, session
-from config import get_db_connection
-from datetime import datetime
-from functools import wraps
-from werkzeug.security import generate_password_hash, check_password_hash
+from flask import Flask, render_template, request, redirect, url_for
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime, time
+import pymysql
 
 app = Flask(__name__)
-app.secret_key = 'dev-key'
+app.config.from_object('config')
+db = SQLAlchemy(app)
 
+# Models
+class Employee(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.String(50), unique=True, nullable=False)
+    first_name = db.Column(db.String(100), nullable=False)
+    last_name = db.Column(db.String(100), nullable=False)
+    department = db.Column(db.String(100))
+    position = db.Column(db.String(100))
+    hire_date = db.Column(db.Date)
+    contact = db.Column(db.String(100))
+    status = db.Column(db.Enum('Active', 'Inactive'), default='Active')
+    attendances = db.relationship('Attendance', backref='employee', lazy=True)
+    leave_requests = db.relationship('LeaveRequest', backref='employee', lazy=True)
+    assigned_items = db.relationship('Inventory', backref='employee', lazy=True)
 
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if not session.get('user'):
-            flash('Please log in to continue.')
-            return redirect(url_for('login'))
-        return f(*args, **kwargs)
-    return decorated
+class Attendance(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employee.id'))
+    date = db.Column(db.Date, nullable=False)
+    check_in = db.Column(db.Time)
+    check_out = db.Column(db.Time)
+    hours_worked = db.Column(db.Numeric(5,2))
+    logged_by = db.Column(db.String(100))
 
+class LeaveRequest(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employee.id'))
+    leave_type = db.Column(db.Enum('Annual', 'Sick', 'Emergency'), nullable=False)
+    start_date = db.Column(db.Date, nullable=False)
+    end_date = db.Column(db.Date, nullable=False)
+    reason = db.Column(db.Text)
+    status = db.Column(db.Enum('Pending', 'Approved', 'Rejected'), default='Pending')
+    applied_on = db.Column(db.DateTime, default=datetime.utcnow)
 
-def ensure_user_table_and_seed():
-    # create users table if missing and seed admin user 'james' with password 'james@123'
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-              id INT NOT NULL AUTO_INCREMENT,
-              username VARCHAR(150) NOT NULL UNIQUE,
-              password_hash VARCHAR(255) NOT NULL,
-              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-              PRIMARY KEY (id)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-            """)
-            # check if user exists
-            cur.execute("SELECT id FROM users WHERE username=%s", ('james',))
-            row = cur.fetchone()
-            if not row:
-                pw_hash = generate_password_hash('james@123')
-                cur.execute("INSERT INTO users (username, password_hash) VALUES (%s,%s)", ('james', pw_hash))
-        conn.commit()
-    finally:
-        conn.close()
+class Inventory(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    item_name = db.Column(db.String(100), nullable=False)
+    item_type = db.Column(db.Enum('Uniform', 'Radio', 'Boots', 'Other'), nullable=False)
+    serial_number = db.Column(db.String(100), unique=True)
+    assigned_to = db.Column(db.Integer, db.ForeignKey('employee.id'))
+    date_assigned = db.Column(db.Date)
+    condition = db.Column(db.Enum('New', 'Good', 'Fair', 'Poor'), default='New')
 
+# Helper function to generate employee_id
+def generate_employee_id():
+    last_emp = Employee.query.order_by(Employee.id.desc()).first()
+    if last_emp:
+        num = int(last_emp.employee_id[3:]) + 1
+    else:
+        num = 1
+    return f"EMP{num:03d}"
 
-# ensure admin user exists at startup
-ensure_user_table_and_seed()
-
-# Helper to query database
-def query_db(query, args=(), fetch_one=False, commit=False):
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(query, args)
-            if commit:
-                conn.commit()
-            else:
-                result = cur.fetchall()
-                return (result[0] if result else None) if fetch_one else result
-    except Exception as e:
-        print('DB error:', e)
-        raise
-    finally:
-        conn.close()
-
+# Routes
 @app.route('/')
 def dashboard():
-    incidents = query_db("SELECT id, title, location, priority, status, created_at FROM incidents ORDER BY created_at DESC")
-    return render_template('dashboard.html', incidents=incidents)
+    total_employees = Employee.query.count()
+    pending_leaves = LeaveRequest.query.filter_by(status='Pending').count()
+    return render_template('dashboard.html', total_employees=total_employees, pending_leaves=pending_leaves)
 
-@app.route('/create', methods=['GET', 'POST'])
-@login_required
-def create_incident():
+@app.route('/employees', methods=['GET', 'POST'])
+def employees():
     if request.method == 'POST':
-        title = request.form.get('title')
-        location = request.form.get('location')
-        incident_type = request.form.get('incident_type')
-        priority = request.form.get('priority')
-        reporter_name = request.form.get('reporter_name')
-        reporter_contact = request.form.get('reporter_contact')
-        description = request.form.get('description')
-        now = datetime.now()
-        query_db(
-            """
-            INSERT INTO incidents (title, location, incident_type, priority, reporter_name, reporter_contact, description, status, created_at, updated_at)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,'Reported',%s,%s)
-            """,
-            (title, location, incident_type, priority, reporter_name, reporter_contact, description, now, now),
-            commit=True
-        )
-        flash('Incident logged.')
-        return redirect(url_for('dashboard'))
-    return render_template('create.html')
+        employee_id = generate_employee_id()
+        first_name = request.form['first_name']
+        last_name = request.form['last_name']
+        department = request.form['department']
+        position = request.form['position']
+        hire_date = datetime.strptime(request.form['hire_date'], '%Y-%m-%d').date() if request.form['hire_date'] else None
+        contact = request.form['contact']
+        status = request.form['status']
+        emp = Employee(employee_id=employee_id, first_name=first_name, last_name=last_name,
+                       department=department, position=position, hire_date=hire_date,
+                       contact=contact, status=status)
+        db.session.add(emp)
+        db.session.commit()
+        return redirect(url_for('employees'))
+    employees = Employee.query.all()
+    return render_template('employees.html', employees=employees)
 
+@app.route('/employee/<int:id>')
+def employee_detail(id):
+    emp = Employee.query.get_or_404(id)
+    assigned_items = Inventory.query.filter_by(assigned_to=id).all()
+    attendance_history = Attendance.query.filter_by(employee_id=id).order_by(Attendance.date.desc()).limit(10).all()
+    return render_template('employee_detail.html', employee=emp, items=assigned_items, attendance=attendance_history)
 
-@app.route('/incident/<int:incident_id>', methods=['GET', 'POST'])
-def incident_detail(incident_id):
+@app.route('/attendance', methods=['GET', 'POST'])
+def attendance():
     if request.method == 'POST':
-        # Add communication log (require login)
-        if not session.get('user'):
-            flash('Please log in to add communication logs.')
-            return redirect(url_for('login'))
-        channel = request.form.get('channel')
-        summary = request.form.get('summary')
-        logged_by = request.form.get('logged_by')
-        query_db(
-            "INSERT INTO communications (incident_id, channel, summary, logged_by) VALUES (%s,%s,%s,%s)",
-            (incident_id, channel, summary, logged_by),
-            commit=True
-        )
-        flash('Communication logged.')
-        return redirect(url_for('incident_detail', incident_id=incident_id))
+        employee_id = request.form['employee_id']
+        date = datetime.strptime(request.form['date'], '%Y-%m-%d').date()
+        check_in = datetime.strptime(request.form['check_in'], '%H:%M').time() if request.form['check_in'] else None
+        check_out = datetime.strptime(request.form['check_out'], '%H:%M').time() if request.form['check_out'] else None
+        logged_by = request.form['logged_by']
+        hours_worked = None
+        if check_in and check_out:
+            from datetime import datetime, timedelta
+            check_in_dt = datetime.combine(date, check_in)
+            check_out_dt = datetime.combine(date, check_out)
+            if check_out_dt > check_in_dt:
+                hours_worked = (check_out_dt - check_in_dt).total_seconds() / 3600
+        att = Attendance(employee_id=employee_id, date=date, check_in=check_in,
+                         check_out=check_out, hours_worked=hours_worked, logged_by=logged_by)
+        db.session.add(att)
+        db.session.commit()
+        return redirect(url_for('attendance'))
+    employees = Employee.query.all()
+    records = Attendance.query.order_by(Attendance.date.desc()).all()
+    return render_template('attendance.html', employees=employees, records=records)
 
-    incident = query_db('SELECT * FROM incidents WHERE id = %s', (incident_id,), fetch_one=True)
-    if not incident:
-        flash('Incident not found.')
-        return redirect(url_for('dashboard'))
-    comms = query_db('SELECT * FROM communications WHERE incident_id = %s ORDER BY logged_at DESC', (incident_id,))
-    return render_template('detail.html', incident=incident, comms=comms)
-
-@app.route('/update_status/<int:incident_id>', methods=['POST'])
-def update_status(incident_id):
-    if not session.get('user'):
-        flash('Please log in to update status.')
-        return redirect(url_for('login'))
-    new_status = request.form.get('status')
-    query_db('UPDATE incidents SET status = %s, updated_at = %s WHERE id = %s', (new_status, datetime.now(), incident_id), commit=True)
-    flash('Status updated.')
-    return redirect(url_for('incident_detail', incident_id=incident_id))
-
-@app.route('/delete/<int:incident_id>', methods=['POST'])
-def delete_incident(incident_id):
-    if not session.get('user'):
-        flash('Please log in to delete incidents.')
-        return redirect(url_for('login'))
-    query_db('DELETE FROM incidents WHERE id = %s', (incident_id,), commit=True)
-    flash('Incident deleted.')
-    return redirect(url_for('dashboard'))
-
-@app.route('/reports', methods=['GET', 'POST'])
-def reports():
-    results = []
-    counts = {'priority': {}, 'status': {}}
-    start_date = ''
-    end_date = ''
+@app.route('/leave', methods=['GET', 'POST'])
+def leave():
     if request.method == 'POST':
-        start_date = request.form.get('start_date')
-        end_date = request.form.get('end_date')
-        q = 'SELECT * FROM incidents WHERE DATE(created_at) BETWEEN %s AND %s ORDER BY created_at DESC'
-        results = query_db(q, (start_date, end_date))
-        # counts
-        for row in results:
-            p = row.get('priority')
-            s = row.get('status')
-            counts['priority'][p] = counts['priority'].get(p, 0) + 1
-            counts['status'][s] = counts['status'].get(s, 0) + 1
-    return render_template('reports.html', results=results, counts=counts, start_date=start_date, end_date=end_date)
+        if 'submit_request' in request.form:
+            employee_id = request.form['employee_id']
+            leave_type = request.form['leave_type']
+            start_date = datetime.strptime(request.form['start_date'], '%Y-%m-%d').date()
+            end_date = datetime.strptime(request.form['end_date'], '%Y-%m-%d').date()
+            reason = request.form['reason']
+            leave_req = LeaveRequest(employee_id=employee_id, leave_type=leave_type,
+                                     start_date=start_date, end_date=end_date, reason=reason)
+            db.session.add(leave_req)
+            db.session.commit()
+            return redirect(url_for('leave'))
+        elif 'update_status' in request.form:
+            leave_id = request.form['leave_id']
+            status = request.form['status']
+            leave_req = LeaveRequest.query.get(leave_id)
+            if leave_req:
+                leave_req.status = status
+                db.session.commit()
+            return redirect(url_for('leave'))
+    employees = Employee.query.all()
+    requests = LeaveRequest.query.order_by(LeaveRequest.applied_on.desc()).all()
+    return render_template('leave.html', employees=employees, requests=requests)
 
-
-@app.route('/login', methods=['GET', 'POST'])
-def login():
+@app.route('/inventory', methods=['GET', 'POST'])
+def inventory():
     if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
-        user = query_db('SELECT * FROM users WHERE username = %s', (username,), fetch_one=True)
-        if user and check_password_hash(user['password_hash'], password):
-            session['user'] = username
-            flash('Logged in.')
-            return redirect(url_for('dashboard'))
-        else:
-            flash('Invalid credentials.')
-            return redirect(url_for('login'))
-    return render_template('login.html')
-
-
-@app.route('/logout')
-def logout():
-    session.pop('user', None)
-    flash('Logged out.')
-    return redirect(url_for('dashboard'))
+        if 'add_item' in request.form:
+            item_name = request.form['item_name']
+            item_type = request.form['item_type']
+            serial_number = request.form['serial_number']
+            condition = request.form['condition']
+            item = Inventory(item_name=item_name, item_type=item_type,
+                             serial_number=serial_number, condition=condition)
+            db.session.add(item)
+            db.session.commit()
+            return redirect(url_for('inventory'))
+        elif 'assign_item' in request.form:
+            item_id = request.form['item_id']
+            assigned_to = request.form['assigned_to']
+            date_assigned = datetime.strptime(request.form['date_assigned'], '%Y-%m-%d').date() if request.form['date_assigned'] else None
+            item = Inventory.query.get(item_id)
+            if item:
+                item.assigned_to = assigned_to
+                item.date_assigned = date_assigned
+                db.session.commit()
+            return redirect(url_for('inventory'))
+    items = Inventory.query.all()
+    employees = Employee.query.all()
+    return render_template('inventory.html', items=items, employees=employees)
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    with app.app_context():
+        db.create_all()
+    app.run(debug=True, port=5007)

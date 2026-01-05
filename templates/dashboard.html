@@ -1,29 +1,17 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
 {% block content %}
 <h2>Dashboard</h2>
-<a class="btn" href="/create">Log New Incident</a>
-<table>
-  <thead>
-    <tr><th>ID</th><th>Title</th><th>Location</th><th>Priority</th><th>Status</th><th>Actions</th></tr>
-  </thead>
-  <tbody>
-    {% for i in incidents %}
-    <tr>
-      <td>{{ i.id }}</td>
-      <td>{{ i.title }}</td>
-      <td>{{ i.location }}</td>
-      <td><span class="priority-{{ i.priority|lower }}">{{ i.priority }}</span></td>
-      <td>{{ i.status }}</td>
-      <td>
-        <a href="/incident/{{ i.id }}">View</a>
-        <form action="/delete/{{ i.id }}" method="post" style="display:inline">
-          <button type="submit" onclick="return confirm('Delete incident?')">Delete</button>
-        </form>
-      </td>
-    </tr>
-    {% else %}
-    <tr><td colspan="6">No incidents found.</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="cards">
+    <div class="card">
+        <h3>Total Employees</h3>
+        <p>{{ total_employees }}</p>
+    </div>
+    <div class="card">
+        <h3>Pending Leave Requests</h3>
+        <p>{{ pending_leaves }}</p>
+    </div>
+</div>
 {% endblock %}

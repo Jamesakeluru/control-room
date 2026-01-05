@@ -1,15 +1,3 @@
-import pymysql
-from pymysql.cursors import DictCursor
-
-DB_CONFIG = {
-    'host': 'localhost',
-    'user': 'root',
-    'password': 'James&akan2success',
-    'database': 'yutees_icrms_db',
-    'cursorclass': DictCursor,
-    'charset': 'utf8mb4'
-}
-
-
-def get_db_connection():
-    return pymysql.connect(**DB_CONFIG)
+SECRET_KEY = 'your-secret-key'
+SQLALCHEMY_DATABASE_URI = 'mysql+pymysql://root:James&akan2success@localhost/yutees_ihris_db'
+SQLALCHEMY_TRACK_MODIFICATIONS = False

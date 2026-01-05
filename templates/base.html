@@ -1,34 +1,24 @@
-<!doctype html>
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <title>ICRMS</title>
-  <link rel="stylesheet" href="/static/style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IHRIS - {% block title %}Dashboard{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <header>
-    <h1>Integrated Control Room Management System</h1>
-    <nav>
-      <a href="/">Dashboard</a> | <a href="/reports">Reports</a>
-      {% if session.get('user') %}
-        | <a href="/create">Log New Incident</a> | <a href="/logout">Logout ({{ session.get('user') }})</a>
-      {% else %}
-        | <a href="/login">Login</a>
-      {% endif %}
-    </nav>
-    <hr>
-  </header>
-  <main>
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        <ul class="flashes">
-          {% for m in messages %}
-            <li>{{ m }}</li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-    {% endwith %}
-    {% block content %}{% endblock %}
-  </main>
+    <header>
+        <h1>Yutees Security Services IHRIS</h1>
+        <nav>
+            <a href="{{ url_for('dashboard') }}">Dashboard</a>
+            <a href="{{ url_for('employees') }}">Employees</a>
+            <a href="{{ url_for('attendance') }}">Attendance</a>
+            <a href="{{ url_for('leave') }}">Leave</a>
+            <a href="{{ url_for('inventory') }}">Inventory</a>
+        </nav>
+    </header>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
 </body>
 </html>
